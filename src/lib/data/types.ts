@@ -931,6 +931,8 @@ export interface StaffInput {
   fixedOvertimeHours: number;
   managedStoreIds?: string[];
   nickname?: string;
+  /** 生年月日（"YYYY-MM-DD"）。新しく登録するときは必ず入れる */
+  birthDate: string;
 }
 
 /** イーリスの日報（daily_reports）へのコメント・返信（1件＝1行。店舗の管理者・管理者がコメントし、本人が返信する） */
@@ -1015,8 +1017,16 @@ export interface DataStore {
       >
     > & {
       passwordHash?: string;
+      /** 生年月日（"YYYY-MM-DD"）。変えないときは渡さない */
+      birthDate?: string;
     }
   ): Promise<Staff>;
+  /**
+   * スタッフの生年月日（スタッフID → "YYYY-MM-DD"。まだ入れていない人は入らない）。
+   * Staff には入れない。スタッフの一覧は多くの画面に渡しているので、入れると全員に年齢が見えてしまう。
+   * 使ってよいのは、管理者のマスタ設定と lib/birthday.ts だけ。
+   */
+  listStaffBirthDates(): Promise<Map<string, string>>;
   /** スタッフを削除。関連データ（日報・打刻等）がある場合はエラー */
   /**
    * スタッフを削除する。

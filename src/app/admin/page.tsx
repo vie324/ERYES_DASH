@@ -22,6 +22,7 @@ import { ThemePicker } from "@/components/theme-picker";
 import { getSalonBoardUrl } from "@/lib/settings";
 import { EniHome } from "@/components/home/eni-home";
 import { InboxBanner } from "@/components/inbox-banner";
+import { BirthdayNotice } from "@/components/home/birthday-notice";
 import { countUncommentedReports } from "@/lib/eyes/report-comments";
 import { getLineNoticeSettings, linkCandidates } from "@/lib/line/appointment-notices";
 
@@ -58,6 +59,9 @@ export default async function AdminHomePage() {
 
       {/* 日報への返信など、未読のお知らせ */}
       <InboxBanner staffId={session.staffId} />
+
+      {/* もうすぐ誕生日の人 */}
+      <BirthdayNotice session={session} />
 
       {/* スマホは「アラート・数字・メニュー」を先に、グラフはその下に。
           PCは画面が広いので、これまで通りグラフを上に置く。 */}

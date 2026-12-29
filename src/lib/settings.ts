@@ -126,6 +126,8 @@ export const MORNING_REMINDER_HOUR_KEY = "morning_reminder_hour";
  * 時刻を足すときは vercel.json にも同じ時刻（UTC＝日本時間−9時間）を足すこと。
  */
 export const MORNING_REMINDER_HOURS = [6, 7, 8, 9, 10, 11, 12];
+/** 「もうすぐ誕生日」を何日前からホームに出すか（0＝出さない。lib/birthday.ts） */
+export const BIRTHDAY_NOTICE_DAYS_KEY = "birthday_notice_days";
 
 export const CHOICE_SETTING_DEFS: ChoiceSettingDef[] = [
   {
@@ -145,6 +147,19 @@ export const CHOICE_SETTING_DEFS: ChoiceSettingDef[] = [
     note: "その日の未完了のタスク・ルーティンや未読のトークがある人に通知します（本人が通知の設定で止めていれば送りません）。Vercelの無料プランでは、選んだ時刻の00〜59分のどこかで届きます",
     options: MORNING_REMINDER_HOURS.map((h) => ({ value: String(h), label: `${h}:00` })),
     fallback: "9",
+  },
+  {
+    key: BIRTHDAY_NOTICE_DAYS_KEY,
+    label: "誕生日のお知らせ",
+    note: "管理者・幹部のホームに「もうすぐ誕生日」を出します（店舗の管理者には担当店舗の分だけ）。出るのは名前・店舗・月日だけで、年齢は出ません",
+    options: [
+      { value: "3", label: "3日前から" },
+      { value: "7", label: "7日前から" },
+      { value: "14", label: "14日前から" },
+      { value: "30", label: "30日前から" },
+      { value: "0", label: "出さない" },
+    ],
+    fallback: "14",
   },
 ];
 

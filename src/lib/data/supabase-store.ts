@@ -12,6 +12,7 @@ import { ALL_ROOM_KEY, ALL_ROOM_NAME } from "@/lib/chat";
 import { summarizeThreads } from "@/lib/ai-shimon/threads";
 import { normalizeTaskType } from "@/lib/tasks";
 import { normalizeAudience } from "@/lib/eni/routines";
+import { BIRTH_DATE_NOT_READY } from "@/lib/birthday";
 import type {
   AbsenceReport,
   AiShimonMessage,
@@ -791,10 +792,13 @@ class SupabaseStore implements DataStore {
         fixed_overtime_hours: input.fixedOvertimeHours,
         ...(input.managedStoreIds && input.managedStoreIds.length > 0 ? { managed_store_ids: input.managedStoreIds } : {}),
         ...(input.nickname ? { nickname: input.nickname } : {}),
+        birth_date: input.birthDate,
       })
       .select()
       .single();
     if (error?.code === "23505") throw new Error("このログインIDは既に使われています");
+    // 列が無いDB（schema.sql を流し直す前）では、生年月日を落として登録せずに止める（入れたつもりで残らないのを防ぐ）
+    if (error && isMissingColumn(error)) throw new Error(BIRTH_DATE_NOT_READY);
     return mapStaff(must(data, error, "スタッフ作成"));
   }
 
@@ -819,9 +823,11 @@ class SupabaseStore implements DataStore {
       >
     > & {
       passwordHash?: string;
+      birthDate?: string;
     }
   ): Promise<Staff> {
     const row: Row = {};
+    if (patch.birthDate !== undefined) row.birth_date = patch.birthDate || null;
     if (patch.nickname !== undefined) row.nickname = patch.nickname;
     if (patch.managedStoreIds !== undefined) row.managed_store_ids = patch.managedStoreIds;
     if (patch.name !== undefined) row.name = patch.name;
@@ -837,12 +843,24 @@ class SupabaseStore implements DataStore {
     if (patch.isActive !== undefined) row.is_active = patch.isActive;
     if (patch.passwordHash !== undefined) row.password_hash = patch.passwordHash;
     let { data, error } = await this.sb.from("staff").update(row).eq("id", id).select().single();
+    // 生年月日の列だけがまだ無いDBでは、それだけ外して保存し直す（残ったかどうかは画面側で確かめる）
+    if (error && isMissingColumn(error) && "birth_date" in row) {
+      delete row.birth_date;
+      ({ data, error } = await this.sb.from("staff").update(row).eq("id", id).select().single());
+    }
     // 担当店舗・呼び名の列がまだ無いDB（schema.sql を流す前）でも、ほかの項目は保存できるようにする
     if (error && isMissingColumn(error) && ("managed_store_ids" in row || "nickname" in row)) {
       const { managed_store_ids: _skip, nickname: _skipNickname, ...rest } = row;
       ({ data, error } = await this.sb.from("staff").update(rest).eq("id", id).select().single());
     }
     return mapStaff(must(data, error, "スタッフ更新"));
+  }
+
+  async listStaffBirthDates(): Promise<Map<string, string>> {
+    const { data, error } = await this.sb.from("staff").select("id, birth_date").not("birth_date", "is", null);
+    // 列がまだ無いDBでは、誰も入れていない扱いにする（画面は止めない）
+    if (error && isMissingColumn(error)) return new Map();
+    return new Map(must(data, error, "生年月日").map((r) => [String(r.id), String(r.birth_date).slice(0, 10)]));
   }
 
   /**

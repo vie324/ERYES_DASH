@@ -17,6 +17,7 @@ import { ThemePicker } from "@/components/theme-picker";
 import { getSalonBoardUrl } from "@/lib/settings";
 import { EniHome } from "@/components/home/eni-home";
 import { InboxBanner } from "@/components/inbox-banner";
+import { BirthdayNotice } from "@/components/home/birthday-notice";
 import { countUncommentedReports, isReportReviewer } from "@/lib/eyes/report-comments";
 
 /** ホームのメニュー1項目。スマホ＝アイコングリッド／PC＝大きなボタンの両方で使う */
@@ -93,6 +94,9 @@ export default async function StaffHomePage() {
 
       {/* 日報へのコメントなど、未読のお知らせ */}
       <InboxBanner staffId={session.staffId} />
+
+      {/* もうすぐ誕生日の人（管理者・幹部・店舗の管理者だけ） */}
+      <BirthdayNotice session={session} />
 
       {/* 店舗の管理者：まだコメントのない日報（直近3日） */}
       {uncommented > 0 && (

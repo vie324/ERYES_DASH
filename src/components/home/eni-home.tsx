@@ -26,6 +26,7 @@ import { InboxBanner } from "@/components/inbox-banner";
 import { Icon, type IconName } from "@/components/icons";
 import { InsightCardView, ReminderTiles, ShortcutGrid, UpcomingEvents } from "@/components/home/parts";
 import { MorningCard, MorningCardButton } from "@/components/home/morning-card";
+import { BirthdayNotice } from "@/components/home/birthday-notice";
 
 /** 直近の全体スケジュールをホームに出す件数 */
 const UPCOMING_EVENTS = 3;
@@ -87,6 +88,9 @@ export async function EniHome({ session }: { session: Session }) {
 
       {/* 未読のお知らせ（日報へのコメントなど） */}
       <InboxBanner staffId={session.staffId} variant="ios" />
+
+      {/* もうすぐ誕生日の人（管理者・幹部・店舗の管理者だけ） */}
+      <BirthdayNotice session={session} variant="ios" />
 
       <DayoffNoticeBanner notice={dayoffNotice} />
 

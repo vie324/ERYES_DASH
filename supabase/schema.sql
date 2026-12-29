@@ -872,6 +872,11 @@ alter table stores add column if not exists monthly_days_off integer not null de
 -- シフトのカレンダーなどに出す呼び名（空なら名前を出す）
 alter table staff add column if not exists nickname text not null default '';
 
+-- 2026-12 スタッフの生年月日（誕生日のお祝いを忘れないため）
+-- 今いるスタッフは空のまま残る。新しく登録するときは、画面とサーバーの両方で必須にしている。
+-- 読めるのはサーバーだけ（staff は RLS が有効で、公開のポリシーが無い）。アプリの中でも管理者の画面だけに渡す
+alter table staff add column if not exists birth_date date;
+
 -- ---- インデックス ----
 -- DMの重複防止と、全体共有ルームが1つだけになるようにする（上で列を足したあとに作る）
 create unique index if not exists idx_chat_rooms_dm_key on chat_rooms (dm_key) where dm_key <> '';

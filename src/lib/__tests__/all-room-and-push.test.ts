@@ -75,6 +75,7 @@ describe("全体共有ルームへの自動参加", () => {
       passwordHash: "x",
       role: "staff",
       fixedOvertimeHours: 20,
+      birthDate: "2004-05-05",
     });
     await syncAllRoomMembers(db);
     const rooms = await db.listChatRooms(created.id);
