@@ -11,12 +11,17 @@ import { getDataStore } from "@/lib/data";
 import { env, isAnthropicConfigured } from "@/lib/env";
 import { RANK_LABEL } from "@/lib/eni/forms";
 import { buildSystemBlocks, isPromptAvailable, type ChatTurn } from "@/lib/ai-shimon/prompt";
+import { REPLY_FAILED, replyNotice } from "@/lib/ai-shimon/reply";
 
 export const dynamic = "force-dynamic";
 // 返答は短いが、ストリーミング中に切れないよう余裕を持たせる（Vercelの既定は短い）
 export const maxDuration = 60;
 
-const MAX_TOKENS = 1024;
+/**
+ * 1回の返答の上限（トークン）。今のモデル（claude-sonnet-5 など）は返答の前に考える時間があり、その分もここに含まれる。
+ * 以前の 1024 では、考えるだけで使い切って1文字も返らないことがあった。長さは語り口の指示で短く保つので、上限には余裕を持たせる。
+ */
+const MAX_TOKENS = 8192;
 const MAX_TURNS = 30;
 const MAX_CHARS = 8000;
 /** 相談（ひと続きのやりとり）のID。端末で作って送ってくる（形が違えばサーバーで作り直す） */
@@ -155,11 +160,18 @@ export async function POST(req: NextRequest): Promise<Response> {
             push(sse({ t: event.delta.text }));
           }
         }
+        // 1文字も届かなかった・途中で切れたときは、黙って終わらせずに画面で知らせる
+        const { stop_reason: stopReason } = await upstream.finalMessage();
+        const notice = replyNotice(answer, stopReason);
+        if (notice) {
+          console.error(`[ai-shimon] 返答が最後まで届きませんでした: stop_reason=${stopReason}`);
+          push(sse({ error: notice }));
+        }
       } catch (e) {
         if (!upstreamAbort.signal.aborted) {
           // 本文・知識ファイルの内容はログに残さない（エラー種別だけ）
           console.error(`[ai-shimon] ${e instanceof Error ? e.message : "unknown error"}`);
-          push(sse({ error: "ごめん、いまうまく返せなかった。もう一回送ってもらえる？" }));
+          push(sse({ error: REPLY_FAILED }));
         }
       } finally {
         // 途中で止めた場合も、そこまでの返答といっしょに記録する
