@@ -223,8 +223,9 @@ export default async function AdminSettingsPage({
         <div className="space-y-3">
           {staffList.map((s) => (
             <details key={s.id} className="card group">
-              <summary className="flex items-center gap-2 cursor-pointer list-none">
-                <span className="font-bold flex-1">
+              {/* スマホでは名前を1行目、印を2行目に分ける（印が増えても名前が縦に折れないように） */}
+              <summary className="flex flex-wrap sm:flex-nowrap items-center gap-2 cursor-pointer list-none">
+                <span className="font-bold basis-full sm:basis-0 sm:flex-1">
                   {s.name}
                   <span className="text-xs text-ink-400 ml-2">ID: {s.loginId}</span>
                 </span>
@@ -244,7 +245,7 @@ export default async function AdminSettingsPage({
                 <StatusBadge label={`${s.tiers}段`} tone="muted" />
                 {s.isActive && !birthDates.has(s.id) && <StatusBadge label="生年月日が未入力" tone="danger" />}
                 {!s.isActive && <StatusBadge label="無効" tone="danger" />}
-                <Icon name="chevronDown" className="w-4 h-4 text-brand-400 transition-transform duration-200 group-open:rotate-180" />
+                <Icon name="chevronDown" className="ml-auto w-4 h-4 text-brand-400 transition-transform duration-200 group-open:rotate-180" />
               </summary>
               <form action={updateStaffAction} className="space-y-3 mt-4 pt-4 border-t border-ink-100">
                 <input type="hidden" name="id" value={s.id} />
