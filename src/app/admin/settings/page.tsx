@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth/session";
 import { getDataStore } from "@/lib/data";
 import { getBrand, BRAND_INFO } from "@/lib/brand";
+import { todayJst } from "@/lib/date";
 import { brandStoreIds } from "@/lib/shift/month";
 import { PageHeader, StatusBadge } from "@/components/ui";
 import { Icon } from "@/components/icons";
@@ -38,6 +39,10 @@ const FLASH_MESSAGES: Record<string, { type: "ok" | "error"; text: string }> = {
   "error=store": { type: "error", text: "店舗情報の入力内容を確認してください" },
   "error=staff_input": { type: "error", text: "スタッフ情報の入力内容を確認してください（パスワードは8文字以上）" },
   "error=staff_password": { type: "error", text: "パスワードは8文字以上で入力してください" },
+  "error=staff_birth_date": {
+    type: "error",
+    text: "生年月日を確認してください（新しいスタッフの登録には必ず必要です。15歳以上になる日付を入れてください）",
+  },
   "error=staff_duplicate": { type: "error", text: "そのログインIDは既に使われています" },
 };
 
@@ -56,11 +61,15 @@ export default async function AdminSettingsPage({
     : FLASH_MESSAGES[flashKey];
 
   const db = getDataStore();
-  const [stores, staffList, appSettings] = await Promise.all([
+  const [stores, staffList, appSettings, birthDates] = await Promise.all([
     db.listStores(),
     db.listStaff(),
     db.listAppSettings(),
+    db.listStaffBirthDates(),
   ]);
+  const today = todayJst();
+  // 生年月日をまだ入れていない人（退職などで無効にした人は数えない）
+  const missingBirthDates = staffList.filter((s) => s.isActive && !birthDates.has(s.id));
   const settings = settingsMap(appSettings);
   // 新しいスタッフの所属店舗の初期値：いま選んでいる業態の店舗
   // （以前は一覧の先頭の店舗だったため、ENiの人が EREYS の店舗の所属になり、ENiのシフト表に出なかった）
@@ -206,11 +215,17 @@ export default async function AdminSettingsPage({
             所属店舗は、シフトの表（業態ごと）・幹部のルーティン業務・店舗ごとの集計に使います。名前をタップすると変えられます。
           </p>
         )}
+        {missingBirthDates.length > 0 && (
+          <p className="rounded-xl bg-red-50 text-red-600 text-sm font-bold px-4 py-3 mb-3">
+            生年月日がまだ入っていない人が {missingBirthDates.length}人 います。「生年月日が未入力」の人をタップして入れてください。
+          </p>
+        )}
         <div className="space-y-3">
           {staffList.map((s) => (
             <details key={s.id} className="card group">
-              <summary className="flex items-center gap-2 cursor-pointer list-none">
-                <span className="font-bold flex-1">
+              {/* スマホでは名前を1行目、印を2行目に分ける（印が増えても名前が縦に折れないように） */}
+              <summary className="flex flex-wrap sm:flex-nowrap items-center gap-2 cursor-pointer list-none">
+                <span className="font-bold basis-full sm:basis-0 sm:flex-1">
                   {s.name}
                   <span className="text-xs text-ink-400 ml-2">ID: {s.loginId}</span>
                 </span>
@@ -228,8 +243,9 @@ export default async function AdminSettingsPage({
                 {s.jobType === "stylist" && <StatusBadge label="スタイリスト" tone="ok" />}
                 {s.jobType === "assistant" && <StatusBadge label="アシスタント" tone="ok" />}
                 <StatusBadge label={`${s.tiers}段`} tone="muted" />
+                {s.isActive && !birthDates.has(s.id) && <StatusBadge label="生年月日が未入力" tone="danger" />}
                 {!s.isActive && <StatusBadge label="無効" tone="danger" />}
-                <Icon name="chevronDown" className="w-4 h-4 text-brand-400 transition-transform duration-200 group-open:rotate-180" />
+                <Icon name="chevronDown" className="ml-auto w-4 h-4 text-brand-400 transition-transform duration-200 group-open:rotate-180" />
               </summary>
               <form action={updateStaffAction} className="space-y-3 mt-4 pt-4 border-t border-ink-100">
                 <input type="hidden" name="id" value={s.id} />
@@ -251,6 +267,18 @@ export default async function AdminSettingsPage({
                         </option>
                       ))}
                     </select>
+                  </div>
+                  <div>
+                    <label className="label" htmlFor={`birth_date_${s.id}`}>生年月日</label>
+                    <input
+                      id={`birth_date_${s.id}`}
+                      name="birth_date"
+                      type="date"
+                      max={today}
+                      defaultValue={birthDates.get(s.id) ?? ""}
+                      required={birthDates.has(s.id)}
+                      className="input"
+                    />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -426,6 +454,13 @@ export default async function AdminSettingsPage({
           <div>
             <label className="label" htmlFor="new_name">氏名</label>
             <input id="new_name" name="name" className="input" placeholder="例）佐藤 美咲" required />
+          </div>
+          <div>
+            <label className="label" htmlFor="new_birth_date">生年月日（必須）</label>
+            <input id="new_birth_date" name="birth_date" type="date" max={today} className="input" required />
+            <p className="hint">
+              誕生日のお祝いを忘れないために使います。生年月日はこの画面（管理者だけ）でしか見られません。ホームのお知らせには月日だけが出ます。
+            </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

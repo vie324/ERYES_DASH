@@ -97,6 +97,8 @@ import type {
 interface MockDb {
   stores: Store[];
   staff: (StaffWithSecret & { passwordHash: string })[];
+  /** 生年月日（スタッフID → "YYYY-MM-DD"）。Staff には入れない（一覧を渡す画面から見えないように） */
+  staffBirthDates: Record<string, string>;
   customers: Customer[];
   counseling: CounselingResponse[];
   counselingInvites: CounselingInvite[];
@@ -1246,6 +1248,16 @@ function seed(): MockDb {
   return {
     stores,
     staff,
+    // デモ：5日後が誕生日の人・今日が誕生日の人・まだ入れていない人（田中さん）が分かるようにする
+    staffBirthDates: {
+      "staff-admin": "1990-07-20",
+      "staff-1": `1996-${addDays(today, 40).slice(5)}`,
+      "staff-manager": "1993-04-11",
+      "staff-3": "1996-09-03",
+      "staff-4": `2000-${addDays(today, 5).slice(5)}`,
+      "staff-5": `2004-${today.slice(5)}`,
+      "staff-6": "2004-06-30",
+    },
     customers,
     counseling,
     counselingInvites: [],
@@ -1442,6 +1454,7 @@ class MockStore implements DataStore {
       passwordHash: input.passwordHash,
     };
     this.db.staff.push(created);
+    this.db.staffBirthDates[created.id] = input.birthDate;
     const { passwordHash: _ph, ...s } = created;
     return s;
   }
@@ -1467,13 +1480,21 @@ class MockStore implements DataStore {
       >
     > & {
       passwordHash?: string;
+      birthDate?: string;
     }
   ): Promise<Staff> {
     const found = this.db.staff.find((s) => s.id === id);
     if (!found) throw new Error("スタッフが見つかりません");
-    Object.assign(found, patch);
+    const { birthDate, ...staffPatch } = patch;
+    if (birthDate) this.db.staffBirthDates[id] = birthDate;
+    else if (birthDate !== undefined) delete this.db.staffBirthDates[id];
+    Object.assign(found, staffPatch);
     const { passwordHash: _ph, ...s } = found;
     return s;
+  }
+
+  async listStaffBirthDates(): Promise<Map<string, string>> {
+    return new Map(Object.entries(this.db.staffBirthDates));
   }
 
   async deleteStaff(id: string, options?: { force?: boolean; reassignTo?: string }): Promise<void> {
@@ -1544,6 +1565,7 @@ class MockStore implements DataStore {
       d.viewLogs = d.viewLogs.filter((v) => v.viewerStaffId !== id && v.ownerStaffId !== id);
       d.dailyBriefs = d.dailyBriefs.filter((b) => b.staffId !== id);
       d.staff = d.staff.filter((st) => st.id !== id);
+      delete d.staffBirthDates[id];
       return;
     }
 
@@ -1569,6 +1591,7 @@ class MockStore implements DataStore {
       );
     }
     this.db.staff = this.db.staff.filter((s) => s.id !== id);
+    delete this.db.staffBirthDates[id];
   }
 
   async listCustomers(search?: string): Promise<Customer[]> {

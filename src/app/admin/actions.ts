@@ -7,7 +7,8 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
 import { getDataStore } from "@/lib/data";
 import { hashPassword } from "@/lib/auth/password";
-import { formatDateTimeJa, jstLocalToUtc } from "@/lib/date";
+import { formatDateTimeJa, jstLocalToUtc, todayJst } from "@/lib/date";
+import { BIRTH_DATE_NOT_READY, normalizeBirthDate } from "@/lib/birthday";
 import { multicastText, pushText } from "@/lib/line/client";
 import { normalizeTiers } from "@/lib/eni/forms";
 import { syncAllRoomMembers } from "@/lib/chat";
@@ -375,6 +376,9 @@ export async function createStaffAction(formData: FormData): Promise<void> {
   if (!name || !loginId || password.length < 8 || !Number.isFinite(fixedOvertimeHours)) {
     redirect("/admin/settings?error=staff_input");
   }
+  // 生年月日は必須（画面の必須チェックを通らずに送られても、ここで止める）
+  const birthDate = normalizeBirthDate(formData.get("birth_date"), todayJst());
+  if (!birthDate) redirect("/admin/settings?error=staff_birth_date");
 
   const db = getDataStore();
   const store = await db.getStore();
@@ -392,8 +396,12 @@ export async function createStaffAction(formData: FormData): Promise<void> {
       tiers: tiersField(formData),
       fixedOvertimeHours: Math.max(0, Math.round(fixedOvertimeHours)),
       managedStoreIds: await managedStoresField(formData),
+      birthDate,
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && e.message === BIRTH_DATE_NOT_READY) {
+      redirect(`/admin/settings?msg=${encodeURIComponent(BIRTH_DATE_NOT_READY)}&t=error`);
+    }
     redirect("/admin/settings?error=staff_duplicate");
   }
   // 新しく入ったスタッフも、全体共有ルームに自動で入る（失敗してもスタッフの追加は止めない）
@@ -413,6 +421,11 @@ export async function updateStaffAction(formData: FormData): Promise<void> {
 
   if (!id || !name) redirect("/admin/settings?error=staff_input");
   if (newPassword && newPassword.length < 8) redirect("/admin/settings?error=staff_password");
+  // 生年月日：入っていれば確かめて保存する。空のときは変えない
+  // （まだ分からない人の退職やパスワードの変更まで止めないため。未入力は一覧に印を出す）
+  const rawBirthDate = String(formData.get("birth_date") ?? "").trim();
+  const birthDate = normalizeBirthDate(rawBirthDate, todayJst());
+  if (rawBirthDate && !birthDate) redirect("/admin/settings?error=staff_birth_date");
   // 自分自身の管理者権限・有効フラグは外せない（締め出し防止）
   const lockSelf = id === session.staffId;
 
@@ -432,12 +445,18 @@ export async function updateStaffAction(formData: FormData): Promise<void> {
     managedStoreIds: await managedStoresField(formData),
     isActive: lockSelf ? true : isActive,
     ...(newPassword ? { passwordHash: hashPassword(newPassword) } : {}),
+    ...(birthDate ? { birthDate } : {}),
   });
+  // 列がまだ無いDBでは、生年月日だけ残らない。気づけるように知らせる
+  const birthDateLost = birthDate !== "" && (await getDataStore().listStaffBirthDates()).get(id) !== birthDate;
   // 有効に戻した人も全体共有ルームに入れる（すでに入っている人には何もしない）
   if (isActive) {
     await syncAllRoomMembers(getDataStore()).catch((e) => console.error("[chat] 全体共有への参加に失敗:", e));
   }
   revalidatePath("/admin/settings");
+  if (birthDateLost) {
+    redirect(`/admin/settings?msg=${encodeURIComponent(`ほかの項目は保存しました。${BIRTH_DATE_NOT_READY}`)}&t=error`);
+  }
   redirect("/admin/settings?saved=staff");
 }
 
